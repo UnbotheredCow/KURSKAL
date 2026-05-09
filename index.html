@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fog Node Sync — Kruskal's Algorithm</title>
+<meta name="description" content="Interactive visualization of decentralized Fog node synchronization using Kruskal's Algorithm with Union-Find">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0e1a;--surface:rgba(15,20,40,0.85);--glass:rgba(255,255,255,0.04);
+  --border:rgba(255,255,255,0.08);--text:#e2e8f0;--dim:#64748b;
+  --accent:#22d3ee;--green:#34d399;--red:#f87171;--orange:#fbbf24;
+  --purple:#a78bfa;--pink:#f472b6;
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+h1,h2,h3{font-weight:600}
+
+/* Layout */
+.app{display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;height:100vh;gap:0}
+.header{grid-column:1/-1;padding:16px 28px;display:flex;align-items:center;justify-content:space-between;
+  background:var(--surface);border-bottom:1px solid var(--border);backdrop-filter:blur(20px);z-index:10}
+.header h1{font-size:1.25rem;background:linear-gradient(135deg,var(--accent),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.header .sub{font-size:.75rem;color:var(--dim);margin-top:2px}
+.controls{display:flex;gap:10px;align-items:center}
+.btn{padding:8px 20px;border:none;border-radius:8px;font-family:inherit;font-size:.8rem;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-primary{background:linear-gradient(135deg,var(--accent),#6366f1);color:#fff}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(34,211,238,.3)}
+.btn-primary:disabled{opacity:.4;pointer-events:none}
+.btn-secondary{background:var(--glass);color:var(--text);border:1px solid var(--border)}
+.btn-secondary:hover{background:rgba(255,255,255,.08)}
+.speed-wrap{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--dim)}
+.speed-wrap input[type=range]{width:90px;accent-color:var(--accent)}
+
+/* Canvas Area */
+.canvas-area{position:relative;overflow:hidden;background:radial-gradient(ellipse at 30% 40%,rgba(34,211,238,.04),transparent 60%),
+  radial-gradient(ellipse at 70% 70%,rgba(99,102,241,.04),transparent 60%),var(--bg)}
+canvas{display:block;width:100%;height:100%}
+.status-bar{position:absolute;bottom:0;left:0;right:0;padding:10px 20px;background:rgba(10,14,26,.85);
+  backdrop-filter:blur(12px);border-top:1px solid var(--border);font-size:.78rem;display:flex;gap:24px;color:var(--dim)}
+.status-bar span{display:flex;align-items:center;gap:6px}
+.status-bar .dot{width:8px;height:8px;border-radius:50%}
+
+/* Side Panel */
+.panel{background:var(--surface);border-left:1px solid var(--border);backdrop-filter:blur(20px);
+  display:flex;flex-direction:column;overflow:hidden}
+.panel-section{padding:16px;border-bottom:1px solid var(--border)}
+.panel-section h3{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.panel-section h3::before{content:'';width:3px;height:14px;border-radius:2px;background:linear-gradient(var(--accent),var(--purple))}
+
+/* Edge List */
+.edge-list{flex:1;overflow-y:auto;padding:0 16px 16px}
+.edge-list::-webkit-scrollbar{width:4px}
+.edge-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.edge-item{display:grid;grid-template-columns:1fr auto auto;align-items:center;padding:7px 10px;margin-bottom:4px;
+  border-radius:6px;font-size:.75rem;font-family:'JetBrains Mono',monospace;background:var(--glass);border:1px solid transparent;transition:all .3s}
+.edge-item.active{border-color:var(--accent);background:rgba(34,211,238,.08);box-shadow:0 0 12px rgba(34,211,238,.15)}
+.edge-item.accepted{border-color:var(--green);background:rgba(52,211,153,.06)}
+.edge-item.rejected{border-color:var(--red);background:rgba(248,113,113,.06)}
+.edge-item .w{color:var(--orange);font-weight:600}
+.edge-item .tag{font-size:.65rem;padding:2px 6px;border-radius:4px;font-weight:600}
+.tag.mst{background:rgba(52,211,153,.15);color:var(--green)}
+.tag.skip{background:rgba(248,113,113,.15);color:var(--red)}
+
+/* Union-Find Panel */
+.uf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:4px}
+.uf-cell{text-align:center;padding:4px;border-radius:6px;font-size:.65rem;font-family:'JetBrains Mono',monospace;
+  border:1px solid var(--border);transition:all .4s}
+.uf-cell .id{font-weight:700;font-size:.8rem}
+.uf-cell .rank{color:var(--dim);font-size:.6rem}
+
+/* Stats */
+.stat-row{display:flex;justify-content:space-between;font-size:.78rem;padding:3px 0}
+.stat-row .label{color:var(--dim)}.stat-row .val{font-weight:600;font-family:'JetBrains Mono',monospace}
+
+/* Legend */
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.72rem;color:var(--dim)}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend .swatch{width:20px;height:3px;border-radius:2px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <div>
+      <h1>⬡ Fog Node Synchronization</h1>
+      <div class="sub">Kruskal's Algorithm · Union-Find (Rank + Path Compression)</div>
+    </div>
+    <div class="controls">
+      <div class="speed-wrap">
+        <label for="speed">Speed</label>
+        <input type="range" id="speed" min="1" max="10" value="5">
+      </div>
+      <button class="btn btn-secondary" id="resetBtn">↻ Reset</button>
+      <button class="btn btn-primary" id="startBtn">▶ Start</button>
+    </div>
+  </header>
+
+  <div class="canvas-area">
+    <canvas id="canvas"></canvas>
+    <div class="status-bar">
+      <span><span class="dot" style="background:var(--green)"></span> MST Edges: <b id="mstCount">0</b></span>
+      <span><span class="dot" style="background:var(--red)"></span> Rejected: <b id="rejCount">0</b></span>
+      <span><span class="dot" style="background:var(--accent)"></span> Components: <b id="compCount">0</b></span>
+      <span>Total Cost: <b id="totalCost">0</b></span>
+      <div class="legend" style="margin-left:auto">
+        <span><span class="swatch" style="background:rgba(255,255,255,.1)"></span>All edges</span>
+        <span><span class="swatch" style="background:var(--green)"></span>MST</span>
+        <span><span class="swatch" style="background:var(--red)"></span>Cycle</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-section">
+      <h3>Union-Find State</h3>
+      <div class="uf-grid" id="ufGrid"></div>
+    </div>
+    <div class="panel-section">
+      <h3>Statistics</h3>
+      <div class="stat-row"><span class="label">Nodes</span><span class="val" id="statNodes">0</span></div>
+      <div class="stat-row"><span class="label">Total Edges</span><span class="val" id="statEdges">0</span></div>
+      <div class="stat-row"><span class="label">MST Edges</span><span class="val" id="statMST">0</span></div>
+      <div class="stat-row"><span class="label">Step</span><span class="val" id="statStep">0 / 0</span></div>
+    </div>
+    <div class="panel-section" style="padding-bottom:8px">
+      <h3>Sorted Edge List</h3>
+    </div>
+    <div class="edge-list" id="edgeList"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
